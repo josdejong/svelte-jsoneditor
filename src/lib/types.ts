@@ -99,6 +99,7 @@ export interface ObjectDocumentState extends ObjectRecursiveState {
   type: 'object'
   properties: Record<string, DocumentState | undefined>
   expanded: boolean
+  visibleSections?: VisibleSection[]
 }
 
 export interface ArrayDocumentState extends ArrayRecursiveState {

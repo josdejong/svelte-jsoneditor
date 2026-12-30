@@ -9,6 +9,7 @@
   export let visibleSections: VisibleSection[]
   export let sectionIndex: number
   export let total: number
+  export let keys: string[] | undefined = undefined
   export let path: JSONPath
   export let selection: JSONSelection | undefined
   export let onExpandSection: (path: JSONPath, section: Section) => void
@@ -17,9 +18,13 @@
   $: visibleSection = visibleSections[sectionIndex]
 
   $: startIndex = visibleSection.end
-  $: endIndex = visibleSections[sectionIndex + 1] ? visibleSections[sectionIndex + 1].start : total
+  $: endIndex = Math.min(visibleSections[sectionIndex + 1]?.start ?? total, total)
 
-  $: selected = pathInSelection(context.getJson(), selection, path.concat(String(startIndex)))
+  $: selected = pathInSelection(
+    context.getJson(),
+    selection,
+    path.concat(keys ? keys[startIndex] : String(startIndex))
+  )
 
   $: expandItemsSections = getExpandItemsSections(startIndex, endIndex)
 
@@ -38,7 +43,7 @@
   style:--level={path.length + 2}
 >
   <div>
-    <div class="jse-text">Items {startIndex}-{endIndex}</div>
+    <div class="jse-text">{keys ? 'Properties' : 'Items'} {startIndex}-{endIndex}</div>
     {#each expandItemsSections as expandItemsSection}<button
         type="button"
         class="jse-expand-items"

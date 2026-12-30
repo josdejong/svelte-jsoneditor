@@ -2,7 +2,7 @@ import { beforeEach, afterEach, test, describe, expect, vi } from 'vitest'
 import '@testing-library/jest-dom'
 import JSONEditor from './JSONEditor.svelte'
 import { type Content, Mode } from '$lib/types.js'
-import { flushSync, mount } from 'svelte'
+import { flushSync, mount, unmount } from 'svelte'
 import { getByText } from '@testing-library/svelte'
 
 describe('JSONEditor', () => {
@@ -79,6 +79,39 @@ describe('JSONEditor', () => {
     expect(labelOf(Mode.tree, '[role="tree"]')).toBe(ariaLabel)
     expect(labelOf(Mode.table, '[role="table"]')).toBe(ariaLabel)
     expect(labelOf(Mode.text, '.cm-content')).toBe(ariaLabel)
+  })
+
+  test('render a large object in sections without changing its content', async () => {
+    const target = document.createElement('div')
+    const json = Object.fromEntries(Array.from({ length: 105 }, (_, i) => ['key' + i, i]))
+    const editor = mount(JSONEditor, { target, props: { mode: Mode.tree, content: { json } } })
+
+    try {
+      flushSync()
+      expect(target.querySelectorAll('.jse-key')).toHaveLength(100)
+      target.querySelector<HTMLButtonElement>('.jse-expand-items')!.click()
+      flushSync()
+      expect(target.querySelectorAll('.jse-key')).toHaveLength(105)
+      expect(target.querySelector('.jse-expand-items')).toBeNull()
+      expect(editor.get()).toEqual({ json })
+    } finally {
+      await unmount(editor)
+    }
+  })
+
+  test('keep a new property visible at the section boundary', async () => {
+    const target = document.createElement('div')
+    const json = Object.fromEntries(Array.from({ length: 100 }, (_, i) => ['key' + i, i]))
+    const editor = mount(JSONEditor, { target, props: { mode: Mode.tree, content: { json } } })
+
+    try {
+      flushSync()
+      expect(target.querySelector('.jse-expand-items')).toBeNull()
+      editor.patch([{ op: 'copy', from: '/key99', path: '/copy' }])
+      expect(getByText(target, 'copy', { selector: '.jse-key' })).toBeDefined()
+    } finally {
+      await unmount(editor)
+    }
   })
 
   test('render table mode', () => {

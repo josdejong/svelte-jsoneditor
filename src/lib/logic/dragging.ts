@@ -1,7 +1,7 @@
 import { createMultiSelection, getEndPath, getStartPath } from './selection.js'
-import { initial, isEqual } from 'lodash-es'
+import { initial, isEqual, last } from 'lodash-es'
 import type { JSONPatchDocument } from 'immutable-json-patch'
-import { getIn } from 'immutable-json-patch'
+import { getIn, isJSONObject } from 'immutable-json-patch'
 import { moveInsideParent } from './operations.js'
 import type {
   DragInsideAction,
@@ -128,6 +128,15 @@ function findSwapPathDown({
   const beforeIndex = isArray ? index : index + 1
   const beforePath = items[beforeIndex]?.path
   const offset = index - initialIndex
+
+  // The last rendered property can be followed by a collapsed section.
+  if (!beforePath && offset > 0 && isJSONObject(parent)) {
+    const keys = Object.keys(parent)
+    const nextKey = keys[keys.indexOf(last(items[index].path) as string) + 1]
+    if (nextKey !== undefined) {
+      return { beforePath: parentPath.concat(nextKey), offset }
+    }
+  }
 
   return beforePath ? { beforePath, offset } : { append: true, offset }
 }

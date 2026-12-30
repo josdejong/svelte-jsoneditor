@@ -260,8 +260,12 @@ export function forEachVisibleIndex(
   })
 }
 
-export function expandVisibleSection(state: ArrayDocumentState, index: number): ArrayDocumentState {
-  if (inVisibleSection(state.visibleSections, index)) {
+export function expandVisibleSection<T extends ArrayDocumentState | ObjectDocumentState>(
+  state: T,
+  index: number
+): T {
+  const sections = state.visibleSections ?? DEFAULT_VISIBLE_SECTIONS
+  if (index < 0 || inVisibleSection(sections, index)) {
     return state
   }
 
@@ -271,7 +275,7 @@ export function expandVisibleSection(state: ArrayDocumentState, index: number): 
 
   return {
     ...state,
-    visibleSections: mergeSections(state.visibleSections.concat(newVisibleSection))
+    visibleSections: mergeSections(sections.concat(newVisibleSection))
   }
 }
 
@@ -300,7 +304,7 @@ export function toRecursiveStatePath(json: unknown, path: JSONPath): JSONPath {
 }
 
 /**
- * Expand all nodes along the given path, and expand invisible array sections if needed.
+ * Expand all nodes along the given path, and expand invisible sections if needed.
  * Then, optionally expand child nodes according to the provided callback.
  */
 export function expandPath(
@@ -315,7 +319,7 @@ export function expandPath(
   for (let i = 0; i < path.length; i++) {
     const partialPath = path.slice(0, i)
 
-    updatedState = updateInDocumentState(json, updatedState, partialPath, (_, nestedState) => {
+    updatedState = updateInDocumentState(json, updatedState, partialPath, (value, nestedState) => {
       const updatedState =
         isExpandableState(nestedState) && !nestedState.expanded
           ? { ...nestedState, expanded: true }
@@ -324,6 +328,10 @@ export function expandPath(
       if (isArrayRecursiveState(updatedState)) {
         const index = int(path[i])
         return expandVisibleSection(updatedState, index)
+      }
+
+      if (isObjectRecursiveState(updatedState) && isObject(value)) {
+        return expandVisibleSection(updatedState, Object.keys(value).indexOf(path[i]))
       }
 
       return updatedState
@@ -387,7 +395,9 @@ function _collapse<T extends DocumentState | undefined>(documentState: T): T {
   }
 
   if (isObjectRecursiveState(documentState) && documentState.expanded) {
-    return { ...documentState, expanded: false }
+    const collapsed = { ...documentState, expanded: false }
+    delete collapsed.visibleSections
+    return collapsed
   }
 
   return documentState
@@ -408,7 +418,7 @@ function _collapseRecursively(
 }
 
 /**
- * Expand a section of items in an array
+ * Expand a section of items in an array or properties in an object
  */
 export function expandSection(
   json: unknown,
@@ -417,11 +427,13 @@ export function expandSection(
   section: Section
 ): DocumentState | undefined {
   return updateInDocumentState(json, documentState, path, (_value, state) => {
-    if (!isArrayRecursiveState(state)) {
+    if (!isExpandableState(state)) {
       return state
     }
 
-    const visibleSections = mergeSections(state.visibleSections.concat(section))
+    const visibleSections = mergeSections(
+      (state.visibleSections ?? DEFAULT_VISIBLE_SECTIONS).concat(section)
+    )
 
     return { ...state, visibleSections }
   })
@@ -747,7 +759,9 @@ export function getVisiblePaths(
     }
 
     if (isJSONObject(value) && isObjectRecursiveState(state) && state.expanded) {
-      Object.keys(value).forEach((key) => {
+      const keys = Object.keys(value)
+      forEachVisibleIndex(keys, state.visibleSections ?? DEFAULT_VISIBLE_SECTIONS, (index) => {
+        const key = keys[index]
         _recurse(value[key], state.properties[key], path.concat(key))
       })
     }
@@ -796,17 +810,22 @@ export function getVisibleCaretPositions(
 
       if (isJSONObject(value)) {
         const keys = Object.keys(value)
-        keys.forEach((key) => {
-          const propertyPath = path.concat(key)
+        forEachVisibleIndex(
+          keys,
+          valueState.visibleSections ?? DEFAULT_VISIBLE_SECTIONS,
+          (index) => {
+            const key = keys[index]
+            const propertyPath = path.concat(key)
 
-          paths.push({ path: propertyPath, type: CaretType.key })
+            paths.push({ path: propertyPath, type: CaretType.key })
 
-          _recurse(value[key], propertyPath)
+            _recurse(value[key], propertyPath)
 
-          if (includeInside) {
-            paths.push({ path: propertyPath, type: CaretType.after })
+            if (includeInside) {
+              paths.push({ path: propertyPath, type: CaretType.after })
+            }
           }
-        })
+        )
       }
     }
   }

@@ -107,8 +107,9 @@
   let enforceString: boolean
   $: enforceString = getEnforceString(value, state, [])
 
-  let visibleSections: VisibleSection[] | undefined
-  $: visibleSections = isArrayRecursiveState(state) ? state.visibleSections : undefined
+  let visibleSections: VisibleSection[]
+  $: visibleSections =
+    (isExpandableState(state) && state.visibleSections) || DEFAULT_VISIBLE_SECTIONS
 
   let validationError: NestedValidationError | undefined
   $: validationError = validationErrors?.validationError
@@ -123,11 +124,15 @@
   /**
    * Get sorted keys, applying dragging order
    */
-  function getKeys(object: Record<string, unknown>, dragging: DraggingState | undefined): string[] {
-    const keys = Object.keys(object)
+  function getKeys(
+    allKeys: string[],
+    section: VisibleSection,
+    dragging: DraggingState | undefined
+  ): string[] {
+    const keys = allKeys.slice(section.start, section.end)
 
-    // reorder the keys whilst dragging
-    if (dragging && dragging.offset !== 0) {
+    // Only reorder the section being dragged.
+    if (dragging && dragging.offset !== 0 && keys[0] === last(dragging.items[0].path)) {
       return moveItems(
         keys,
         dragging.selectionStartIndex,
@@ -344,7 +349,7 @@
     // note that the returned items will be of one section only,
     // and when the selection is spread over multiple sections,
     // no items will be returned: this is not (yet) supported
-    const items = getVisibleItemsWithHeights(selection, visibleSections || DEFAULT_VISIBLE_SECTIONS)
+    const items = getVisibleItemsWithHeights(selection, visibleSections)
 
     debug('dragSelectionStart', { selection, items })
 
@@ -470,34 +475,29 @@
       }
     }
 
-    if (Array.isArray(value)) {
-      const json = context.getJson()
-      if (json === undefined) {
-        return undefined
-      }
-      const startPath = getStartPath(json, selection)
-      const endPath = getEndPath(json, selection)
-      const startIndex = parseInt(last(startPath) as string, 10)
-      const endIndex = parseInt(last(endPath) as string, 10)
-
-      // find the section where the selection is
-      // if the selection is spread over multiple visible sections,
-      // we will not return any items, so dragging will not work there.
-      // We do this to keep things simple for now.
-      const currentSection = visibleSections.find((visibleSection) => {
-        return startIndex >= visibleSection.start && endIndex <= visibleSection.end
-      })
-
-      if (!currentSection) {
-        return undefined
-      }
-
-      const { start, end } = currentSection
-      forEachIndex(start, Math.min(value.length, end), (index) => addHeight(String(index)))
-    } else {
-      // value is Object
-      Object.keys(value as Record<string, unknown>).forEach(addHeight)
+    const json = context.getJson()
+    if (json === undefined) {
+      return undefined
     }
+
+    const keys = Array.isArray(value) ? undefined : Object.keys(value as Record<string, unknown>)
+    const getIndex = (key: string) => (keys ? keys.indexOf(key) : parseInt(key, 10))
+    const startIndex = getIndex(last(getStartPath(json, selection)) as string)
+    const endIndex = getIndex(last(getEndPath(json, selection)) as string)
+
+    // Don't drag a selection across a collapsed section.
+    const currentSection = visibleSections.find(
+      ({ start, end }) => startIndex >= start && endIndex < end
+    )
+    if (!currentSection) {
+      return undefined
+    }
+
+    const { start, end } = currentSection
+    const length = keys ? keys.length : (value as unknown[]).length
+    forEachIndex(start, Math.min(length, end), (index) =>
+      addHeight(keys ? keys[index] : String(index))
+    )
 
     return items
   }
@@ -675,7 +675,7 @@
             />
           </div>
         {/if}
-        {#each visibleSections || DEFAULT_VISIBLE_SECTIONS as visibleSection, sectionIndex (sectionIndex)}
+        {#each visibleSections as visibleSection, sectionIndex (sectionIndex)}
           {#each getItems(value, visibleSection, dragging) as item (item.index)}
             {@const nestedValidationErrors = isArrayRecursiveState(validationErrors)
               ? validationErrors.items[item.index]
@@ -706,7 +706,7 @@
           {/each}
           {#if visibleSection.end < value.length}
             <CollapsedItems
-              visibleSections={visibleSections || DEFAULT_VISIBLE_SECTIONS}
+              {visibleSections}
               {sectionIndex}
               total={value.length}
               {path}
@@ -732,6 +732,7 @@
       </div>
     {/if}
   {:else if isObject(value)}
+    {@const keys = Object.keys(value)}
     <div class="jse-header-outer">
       <div class="jse-header">
         <button
@@ -757,8 +758,8 @@
             {:else}
               <div class="jse-bracket">&lbrace;</div>
               <Tag onclick={handleExpand}>
-                {Object.keys(value).length}
-                {Object.keys(value).length === 1 ? 'prop' : 'props'}
+                {keys.length}
+                {keys.length === 1 ? 'prop' : 'props'}
               </Tag>
               <div class="jse-bracket">&rbrace;</div>
             {/if}
@@ -807,51 +808,64 @@
             />
           </div>
         {/if}
-        {#each getKeys(value, dragging) as key}
-          {@const propPointer = appendToJSONPointer(pointer, key)}
+        {#each visibleSections as section, sectionIndex}
+          {#each getKeys(keys, section, dragging) as key}
+            {@const propPointer = appendToJSONPointer(pointer, key)}
 
-          {@const nestedSearchResults = isObjectRecursiveState(searchResults)
-            ? searchResults.properties[key]
-            : undefined}
+            {@const nestedSearchResults = isObjectRecursiveState(searchResults)
+              ? searchResults.properties[key]
+              : undefined}
 
-          {@const nestedValidationErrors = isObjectRecursiveState(validationErrors)
-            ? validationErrors.properties[key]
-            : undefined}
+            {@const nestedValidationErrors = isObjectRecursiveState(validationErrors)
+              ? validationErrors.properties[key]
+              : undefined}
 
-          {@const nestedPath = path.concat(key)}
+            {@const nestedPath = path.concat(key)}
 
-          {@const nestedSelection = selectionIfOverlapping(
-            context.getJson(),
-            selection,
-            nestedPath
-          )}
+            {@const nestedSelection = selectionIfOverlapping(
+              context.getJson(),
+              selection,
+              nestedPath
+            )}
 
-          <svelte:self
-            value={value[key]}
-            pointer={propPointer}
-            state={isObjectRecursiveState(state) ? state.properties[key] : undefined}
-            validationErrors={nestedValidationErrors}
-            searchResults={nestedSearchResults}
-            selection={nestedSelection}
-            {context}
-            onDragSelectionStart={handleDragSelectionStart}
-          >
-            <div
-              slot="identifier"
-              class="jse-key-outer"
-              class:jse-selected-key={isKeySelection(nestedSelection) &&
-                isEqual(nestedSelection.path, nestedPath)}
+            <svelte:self
+              value={value[key]}
+              pointer={propPointer}
+              state={isObjectRecursiveState(state) ? state.properties[key] : undefined}
+              validationErrors={nestedValidationErrors}
+              searchResults={nestedSearchResults}
+              selection={nestedSelection}
+              {context}
+              onDragSelectionStart={handleDragSelectionStart}
             >
-              <JSONKey
-                pointer={propPointer}
-                {key}
-                selection={nestedSelection}
-                searchResultItems={filterKeySearchResults(nestedSearchResults)}
-                {context}
-                onUpdateKey={handleUpdateKey}
-              />
-            </div>
-          </svelte:self>
+              <div
+                slot="identifier"
+                class="jse-key-outer"
+                class:jse-selected-key={isKeySelection(nestedSelection) &&
+                  isEqual(nestedSelection.path, nestedPath)}
+              >
+                <JSONKey
+                  pointer={propPointer}
+                  {key}
+                  selection={nestedSelection}
+                  searchResultItems={filterKeySearchResults(nestedSearchResults)}
+                  {context}
+                  onUpdateKey={handleUpdateKey}
+                />
+              </div>
+            </svelte:self>
+          {/each}{#if section.end < keys.length}
+            <CollapsedItems
+              {visibleSections}
+              {sectionIndex}
+              {keys}
+              total={keys.length}
+              {path}
+              onExpandSection={context.onExpandSection}
+              {selection}
+              {context}
+            />
+          {/if}
         {/each}
       </div>
       <div class="jse-footer-outer">

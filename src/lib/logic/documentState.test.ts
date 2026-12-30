@@ -67,6 +67,30 @@ const documentState3: DocumentState = {
 }
 
 describe('documentState', () => {
+  test('only navigate visible sections of object properties', () => {
+    const keys = times(305, (i) => 'key' + i)
+    const json = Object.fromEntries(keys.map((key) => [key, 1]))
+    const state = expandPath(json, undefined, [], expandSelf)
+    const expected = keys.slice(0, 100).map((key) => [key])
+    assert.deepStrictEqual(getVisiblePaths(json, state), [[], ...expected])
+
+    const expanded = expandPath(json, state, ['key303'], expandNone)
+    const visible = expected.concat(keys.slice(300).map((key) => [key]))
+    assert.deepStrictEqual(getVisiblePaths(json, expanded), [[], ...visible])
+    assert.deepStrictEqual(
+      getVisibleCaretPositions(json, expanded)
+        .filter(({ type }) => type === CaretType.key)
+        .map(({ path }) => path),
+      visible
+    )
+
+    const collapsed = collapsePath(json, expanded, [], false)
+    assert.deepStrictEqual(getVisiblePaths(json, expandPath(json, collapsed, [], expandSelf)), [
+      [],
+      ...expected
+    ])
+  })
+
   test('syncKeys should append new keys and remove old keys', () => {
     assert.deepStrictEqual(syncKeys(['b', 'c'], ['a', 'b']), ['b', 'c'])
   })

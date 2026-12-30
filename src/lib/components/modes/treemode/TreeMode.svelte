@@ -647,6 +647,11 @@
     // ensure the selection is valid
     clearSelectionWhenNotExisting(json)
 
+    // A new property can land just beyond the last visible section.
+    if (selection && operations.some(({ op }) => op === 'add' || op === 'copy')) {
+      documentState = expandPath(json, documentState, getFocusPath(selection), expandNone)
+    }
+
     history.add({
       type: 'tree',
       undo: {

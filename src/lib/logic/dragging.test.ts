@@ -164,6 +164,12 @@ describe('dragging', () => {
       })
     }
 
+    test('moving to the bottom of a visible section keeps hidden properties after it', () => {
+      const { operations } = doMoveSelection({ deltaY: itemHeight, items: allItems.slice(0, 6) })
+      const result = immutableJSONPatch<typeof json>(json, operations!)
+      deepStrictEqual(Object.keys(result.object), ['a', 'b', 'f', 'c', 'd', 'e', 'g'])
+    })
+
     test('move down (0 items)', () => {
       const { operations, offset } = doMoveSelection({ deltaY: 0.3 * itemHeight })
       strictEqual(offset, 0)
