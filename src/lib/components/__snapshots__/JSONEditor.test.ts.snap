@@ -1985,6 +1985,7 @@ exports[`JSONEditor > render tree mode 1`] = `
                 <!---->
                  
                 <!---->
+                <!---->
                 <div
                   aria-selected="false"
                   class="jse-json-node svelte-1qi6rc1"
@@ -2066,6 +2067,8 @@ exports[`JSONEditor > render tree mode 1`] = `
                   <!---->
                 </div>
                 
+                <!---->
+                <!---->
                 <!---->
               </div>
                
@@ -2193,6 +2196,7 @@ exports[`JSONEditor > render tree mode 1`] = `
               >
                 <!---->
                  
+                <!---->
                 <!---->
                 <div
                   aria-selected="false"
@@ -2358,6 +2362,8 @@ exports[`JSONEditor > render tree mode 1`] = `
                 </div>
                 
                 <!---->
+                <!---->
+                <!---->
               </div>
                
               <div
@@ -2485,6 +2491,7 @@ exports[`JSONEditor > render tree mode 1`] = `
                 <!---->
                  
                 <!---->
+                <!---->
                 <div
                   aria-selected="false"
                   class="jse-json-node svelte-1qi6rc1"
@@ -2566,6 +2573,8 @@ exports[`JSONEditor > render tree mode 1`] = `
                   <!---->
                 </div>
                 
+                <!---->
+                <!---->
                 <!---->
               </div>
                
