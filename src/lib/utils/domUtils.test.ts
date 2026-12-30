@@ -5,7 +5,8 @@ import {
   decodeDataPath,
   encodeDataPath,
   jsonEscapeUnicode,
-  removeReturnsAndSurroundingWhitespace
+  removeReturnsAndSurroundingWhitespace,
+  setCursorToEnd
 } from './domUtils.js'
 
 describe('domUtils', () => {
@@ -14,6 +15,23 @@ describe('domUtils', () => {
       removeReturnsAndSurroundingWhitespace(' \n A\nB  \nC  \n  D \n\n E F\n '),
       'ABCDE F'
     )
+  })
+
+  test('set the cursor in the document containing the editor', () => {
+    const frame = document.body.appendChild(document.createElement('iframe'))
+    try {
+      const child = frame.contentDocument!
+      const element = child.body.appendChild(child.createElement('div'))
+      element.textContent = 'key'
+      setCursorToEnd(element)
+
+      const selection = child.getSelection()!
+      strictEqual(selection.anchorNode, element)
+      strictEqual(selection.anchorOffset, 1)
+      strictEqual(selection.isCollapsed, true)
+    } finally {
+      frame.remove()
+    }
   })
 
   test('encode data path', () => {

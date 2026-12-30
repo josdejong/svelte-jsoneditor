@@ -215,8 +215,8 @@ export function setCursorToEnd(element: HTMLElement) {
     return
   }
 
-  const range = document.createRange()
-  const selection = window.getSelection()
+  const range = element.ownerDocument.createRange()
+  const selection = element.ownerDocument.getSelection()
   range.setStart(element, 1)
   range.collapse(true)
   selection?.removeAllRanges()
