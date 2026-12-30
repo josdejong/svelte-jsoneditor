@@ -2,7 +2,7 @@ import { beforeEach, afterEach, test, describe, expect, vi } from 'vitest'
 import '@testing-library/jest-dom'
 import JSONEditor from './JSONEditor.svelte'
 import { type Content, Mode } from '$lib/types.js'
-import { flushSync, mount } from 'svelte'
+import { flushSync, mount, unmount } from 'svelte'
 import { getByText } from '@testing-library/svelte'
 
 describe('JSONEditor', () => {
@@ -39,6 +39,36 @@ describe('JSONEditor', () => {
     expect(main.children[0]).toHaveClass('jse-tree-mode')
     expect(getByText(target, 'Joe')).toHaveClass('jse-value', 'jse-string')
     expect(target).toMatchSnapshot()
+  })
+
+  test('keep the context menu open for events inside a shadow root', async () => {
+    const host = document.body.appendChild(document.createElement('div'))
+    const target = host.attachShadow({ mode: 'open' })
+    const editor = mount(JSONEditor, { target, props: { mode: Mode.tree, content } })
+
+    try {
+      flushSync()
+      target
+        .querySelector('.jse-value')!
+        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+      flushSync()
+
+      const menu = target.querySelector('.jse-absolute-popup')!
+      for (const type of ['wheel', 'mousedown']) {
+        menu
+          .querySelector('button')!
+          .dispatchEvent(new MouseEvent(type, { bubbles: true, composed: true }))
+        flushSync()
+        expect(target.contains(menu)).toBe(true)
+      }
+
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+      flushSync()
+      expect(target.contains(menu)).toBe(false)
+    } finally {
+      await unmount(editor)
+      host.remove()
+    }
   })
 
   test('render text mode', async () => {

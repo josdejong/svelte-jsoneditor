@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { AbsolutePopupOptions, PopupEntry } from '$lib/types.js'
   import { onMount } from 'svelte'
-  import { isChildOf } from '$lib/utils/domUtils.js'
   import { keyComboFromEvent } from '$lib/utils/keyBindings.js'
 
   export let popup: PopupEntry
@@ -16,7 +15,7 @@
     if (
       popup.options &&
       popup.options.closeOnOuterClick &&
-      !isChildOf(event.target as HTMLElement, (e) => e === refRootPopup)
+      !event.composedPath().includes(refRootPopup)
     ) {
       closeAbsolutePopup(popup.id)
     }
