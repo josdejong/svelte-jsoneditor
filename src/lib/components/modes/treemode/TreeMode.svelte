@@ -468,7 +468,7 @@
     text = undefined
     textIsRepaired = false
     parseError = undefined
-    clearSelectionWhenNotExisting(json)
+    syncSelection(json)
 
     addHistoryItem(previousState)
   }
@@ -504,7 +504,7 @@
         text = updatedText
         textIsRepaired = true
         parseError = undefined
-        clearSelectionWhenNotExisting(json)
+        syncSelection(json)
       } catch {
         // no valid JSON, will show empty document or invalid json
         json = undefined
@@ -518,7 +518,7 @@
       }
     }
 
-    clearSelectionWhenNotExisting(json)
+    syncSelection(json)
 
     addHistoryItem(previousState)
   }
@@ -532,6 +532,7 @@
 
     if (isJSONSelection(externalSelection)) {
       selection = externalSelection
+      syncSelection(json)
     }
   }
 
@@ -542,17 +543,26 @@
     }
   }
 
-  function clearSelectionWhenNotExisting(json: unknown) {
+  function syncSelection(json: unknown) {
     if (!selection) {
       return
     }
 
-    if (existsIn(json, getAnchorPath(selection)) && existsIn(json, getFocusPath(selection))) {
+    const anchor = getAnchorPath(selection)
+    const focusPath = getFocusPath(selection)
+    if (!existsIn(json, anchor) || !existsIn(json, focusPath)) {
+      debug('clearing selection: path does not exist anymore', selection)
+      selection = getInitialSelection(json, documentState)
       return
     }
 
-    debug('clearing selection: path does not exist anymore', selection)
-    selection = getInitialSelection(json, documentState)
+    // Even an unchanged selection can shift into a collapsed section after a patch.
+    if (!isEqual(anchor, focusPath)) {
+      documentState = expandPath(json, documentState, anchor, expandNone)
+    }
+    if (focusPath.length > 0) {
+      documentState = expandPath(json, documentState, focusPath, expandNone)
+    }
   }
 
   interface PreviousState {
@@ -645,12 +655,7 @@
     parseError = undefined
 
     // ensure the selection is valid
-    clearSelectionWhenNotExisting(json)
-
-    // A new property can land just beyond the last visible section.
-    if (selection && operations.some(({ op }) => op === 'add' || op === 'copy')) {
-      documentState = expandPath(json, documentState, getFocusPath(selection), expandNone)
-    }
+    syncSelection(json)
 
     history.add({
       type: 'tree',
@@ -1357,7 +1362,7 @@
     parseError = undefined
 
     // make sure the selection is valid
-    clearSelectionWhenNotExisting(json)
+    syncSelection(json)
 
     addHistoryItem(previousState)
 
@@ -1410,7 +1415,7 @@
     }
 
     // ensure the selection is valid
-    clearSelectionWhenNotExisting(json)
+    syncSelection(json)
 
     addHistoryItem(previousState)
 

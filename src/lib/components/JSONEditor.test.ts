@@ -4,6 +4,7 @@ import JSONEditor from './JSONEditor.svelte'
 import { type Content, Mode } from '$lib/types.js'
 import { flushSync, mount, unmount } from 'svelte'
 import { getByText } from '@testing-library/svelte'
+import { createKeySelection } from '$lib/logic/selection.js'
 
 describe('JSONEditor', () => {
   const content: Content = {
@@ -81,13 +82,18 @@ describe('JSONEditor', () => {
     expect(labelOf(Mode.text, '.cm-content')).toBe(ariaLabel)
   })
 
-  test('render a large object in sections without changing its content', async () => {
+  function renderObject(length: number) {
     const target = document.createElement('div')
-    const json = Object.fromEntries(Array.from({ length: 105 }, (_, i) => ['key' + i, i]))
+    const json = Object.fromEntries(Array.from({ length }, (_, i) => ['key' + i, i]))
     const editor = mount(JSONEditor, { target, props: { mode: Mode.tree, content: { json } } })
+    flushSync()
+    return { target, editor, json }
+  }
+
+  test('render a large object in sections without changing its content', async () => {
+    const { target, editor, json } = renderObject(105)
 
     try {
-      flushSync()
       expect(target.querySelectorAll('.jse-key')).toHaveLength(100)
       target.querySelector<HTMLButtonElement>('.jse-expand-items')!.click()
       flushSync()
@@ -100,15 +106,56 @@ describe('JSONEditor', () => {
   })
 
   test('keep a new property visible at the section boundary', async () => {
-    const target = document.createElement('div')
-    const json = Object.fromEntries(Array.from({ length: 100 }, (_, i) => ['key' + i, i]))
-    const editor = mount(JSONEditor, { target, props: { mode: Mode.tree, content: { json } } })
+    const { target, editor } = renderObject(100)
 
     try {
-      flushSync()
       expect(target.querySelector('.jse-expand-items')).toBeNull()
       editor.patch([{ op: 'copy', from: '/key99', path: '/copy' }])
       expect(getByText(target, 'copy', { selector: '.jse-key' })).toBeDefined()
+    } finally {
+      await unmount(editor)
+    }
+  })
+
+  test('reveal a property selected by a move or replacement', async () => {
+    const { target, editor } = renderObject(305)
+
+    try {
+      editor.patch([{ op: 'move', from: '/key0', path: '/moved' }])
+      expect(getByText(target, 'moved', { selector: '.jse-key' })).toBeDefined()
+      editor.patch([{ op: 'replace', path: '/key150', value: 'new' }])
+      expect(getByText(target, 'key150', { selector: '.jse-key' })).toBeDefined()
+    } finally {
+      await unmount(editor)
+    }
+  })
+
+  test('keep a selected property visible when a removal shifts it into a gap', async () => {
+    const { target, editor } = renderObject(305)
+
+    try {
+      editor.select(createKeySelection(['key300']))
+      expect(getByText(target, 'key300', { selector: '.jse-key' })).toBeDefined()
+      editor.patch([{ op: 'remove', path: '/key0' }])
+      expect(getByText(target, 'key300', { selector: '.jse-key' })).toBeDefined()
+    } finally {
+      await unmount(editor)
+    }
+  })
+
+  test('reveal the insertion point when deleting the first key after a gap', async () => {
+    const { target, editor } = renderObject(205)
+
+    try {
+      editor.select(createKeySelection(['key200']))
+      expect(target.querySelectorAll('.jse-key')).toHaveLength(105)
+      target
+        .querySelector('.jse-tree-mode')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }))
+      flushSync()
+
+      expect(editor.get()).not.toHaveProperty('json.key200')
+      expect(getByText(target, 'key199', { selector: '.jse-key' })).toBeDefined()
     } finally {
       await unmount(editor)
     }
