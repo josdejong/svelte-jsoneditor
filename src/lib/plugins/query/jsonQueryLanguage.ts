@@ -22,7 +22,7 @@ export const jsonQueryLanguage: QueryLanguage = {
   executeQuery
 }
 
-function createQuery(_json: unknown, queryOptions: QueryLanguageOptions): string {
+function createQuery(json: unknown, queryOptions: QueryLanguageOptions): string {
   const { filter, sort, projection } = queryOptions
   const queryFunctions: JSONQuery[] = []
 
@@ -32,7 +32,7 @@ function createQuery(_json: unknown, queryOptions: QueryLanguageOptions): string
       [
         getOperatorName(filter.relation),
         getter(filter.path),
-        parseString(filter.value) as JSONQuery
+        parseFilterValue(json, filter.path, filter.relation, filter.value) as JSONQuery
       ]
     ])
   }
@@ -50,6 +50,44 @@ function createQuery(_json: unknown, queryOptions: QueryLanguageOptions): string
   }
 
   return stringify(['pipe', ...queryFunctions])
+}
+
+/**
+ * JSONQuery compares strictly, so "90210" (text) is not equal to 90210 (a number).
+ * Therefore, keep a number or boolean as text when the field only contains text.
+ *
+ * This is not done for relations like > and <, since comparing numbers as text
+ * gives wrong results: "100" comes before "20".
+ */
+function parseFilterValue(json: unknown, path: JSONPath, relation: string, value: string): unknown {
+  const parsedValue = parseString(value)
+  const isNumberOrBoolean = typeof parsedValue === 'number' || typeof parsedValue === 'boolean'
+  const isEquality = relation === '==' || relation === '!='
+
+  return isNumberOrBoolean && isEquality && containsOnlyText(json, path) ? value : parsedValue
+}
+
+/**
+ * Test whether all values of a field are text, ignoring items where the field is missing or null
+ */
+function containsOnlyText(json: unknown, path: JSONPath): boolean {
+  if (!Array.isArray(json)) {
+    return false
+  }
+
+  let hasText = false
+  for (const item of json) {
+    // read the field like JSONQuery does: getIn doesn't support data with a key named "constructor"
+    const value = path.reduce<unknown>((obj, key) => (obj as Record<string, unknown>)?.[key], item)
+
+    if (typeof value === 'string') {
+      hasText = true
+    } else if (value !== null && value !== undefined) {
+      return false
+    }
+  }
+
+  return hasText
 }
 
 function getter(path: JSONPath): ['get', ...path: JSONPath] {

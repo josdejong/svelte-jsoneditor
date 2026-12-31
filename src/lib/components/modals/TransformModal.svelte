@@ -70,7 +70,8 @@
 
   let history: History<HistoryItem> = historyInstance.get()
 
-  let selectedJson: unknown | undefined
+  // initialize directly: the query is created before the reactive statement runs
+  let selectedJson: unknown | undefined = readonlyProxy(getIn(json, rootPath))
   $: selectedJson = readonlyProxy(getIn(json, rootPath))
   let selectedContent: Content
   $: selectedContent = selectedJson ? { json: selectedJson } : { text: '' }
