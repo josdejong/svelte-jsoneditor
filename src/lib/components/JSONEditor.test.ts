@@ -4,6 +4,7 @@ import JSONEditor from './JSONEditor.svelte'
 import { type Content, Mode } from '$lib/types.js'
 import { flushSync, mount } from 'svelte'
 import { getByText } from '@testing-library/svelte'
+import { transformModalStates } from './modals/transformModalStates.js'
 
 describe('JSONEditor', () => {
   const content: Content = {
@@ -96,5 +97,33 @@ describe('JSONEditor', () => {
     expect(main.children[0]).toHaveClass('jse-table-mode')
     expect(getByText(target, 'Joe')).toHaveClass('jse-value', 'jse-string')
     expect(target).toMatchSnapshot()
+  })
+
+  test('should use the data when restoring the filter of the transform modal', () => {
+    HTMLDialogElement.prototype.showModal = vi.fn() // not implemented by jsdom
+
+    const target = document.createElement('div')
+    const editor = mount(JSONEditor, {
+      target,
+      props: {
+        content: { json: [{ zip: '90210' }] }
+      }
+    })
+
+    flushSync() // wait until the editor is rendered
+
+    transformModalStates['test:'] = {
+      queryLanguageId: 'jsonquery',
+      queryOptions: {
+        filter: { path: ['zip'], relation: '==', value: '90210' },
+        sort: { direction: 'asc' }
+      },
+      query: '',
+      isManual: false
+    }
+    editor.transform({ id: 'test' })
+
+    const query = target.querySelector<HTMLTextAreaElement>('textarea.jse-query')
+    expect(query?.value).toEqual('filter(.zip == "90210")')
   })
 })

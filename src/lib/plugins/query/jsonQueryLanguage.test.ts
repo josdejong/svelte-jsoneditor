@@ -2,6 +2,7 @@ import { test, describe } from 'vitest'
 import assert from 'assert'
 import { cloneDeep } from 'lodash-es'
 import { LosslessNumber, parse, stringify } from 'lossless-json'
+import type { QueryLanguageOptions } from '$lib/types'
 import { jsonQueryLanguage } from '$lib/plugins/query/jsonQueryLanguage'
 
 const LosslessJSON = { parse, stringify }
@@ -88,6 +89,59 @@ describe('jsonQueryLanguage', () => {
       const result = executeQuery(users, query, JSON)
       assert.deepStrictEqual(result, [user1, user2])
       assert.deepStrictEqual(users, originalUsers) // must not touch the original users
+    })
+
+    test.each([
+      { value: '90210', other: '10001' },
+      { value: '02134', other: '2134' },
+      { value: '1.0', other: '1' },
+      { value: 'true', other: 'false' }
+    ])('should filter a text field on a value like $value', ({ value, other }) => {
+      const data = [{ field: null }, {}, { field: value }, { field: other }]
+
+      const equal = createQuery(data, { filter: { path: ['field'], relation: '==', value } })
+      assert.deepStrictEqual(equal, `filter(.field == "${value}")`)
+      assert.deepStrictEqual(executeQuery(data, equal, JSON), [data[2]])
+
+      const notEqual = createQuery(data, { filter: { path: ['field'], relation: '!=', value } })
+      assert.deepStrictEqual(notEqual, `filter(.field != "${value}")`)
+      assert.deepStrictEqual(executeQuery(data, notEqual, JSON), [data[0], data[1], data[3]])
+    })
+
+    test('should filter a nested text field on a numeric value', () => {
+      const query = createQuery([{ user: null }, { user: { zip: '90210' } }], {
+        filter: { path: ['user', 'zip'], relation: '==', value: '90210' }
+      })
+      assert.deepStrictEqual(query, 'filter(.user.zip == "90210")')
+    })
+
+    test('should filter data containing a key named constructor', () => {
+      const queryOptions: QueryLanguageOptions = {
+        filter: { path: ['zip'], relation: '==', value: '90210' }
+      }
+      const text = JSON.parse('[{ "constructor": null, "zip": "90210" }, { "constructor": "a" }]')
+      const mixed = JSON.parse('[{ "constructor": "a", "zip": 90210 }, { "zip": "90210" }]')
+
+      assert.deepStrictEqual(createQuery(text, queryOptions), 'filter(.zip == "90210")')
+      assert.deepStrictEqual(createQuery(mixed, queryOptions), 'filter(.zip == 90210)')
+    })
+
+    test.each([
+      { name: 'a field with numbers and text', data: ['N/A', 5], relation: '==', value: '5' },
+      {
+        name: 'a LosslessNumber',
+        data: ['N/A', new LosslessNumber('5')],
+        relation: '==',
+        value: '5'
+      },
+      { name: 'a field without values', data: [null, null], relation: '==', value: '5' },
+      { name: 'null', data: ['null', 'a'], relation: '==', value: 'null' },
+      { name: 'an ordering relation', data: ['100', '30'], relation: '>', value: '20' },
+      { name: 'data that is not an array', data: {}, relation: '==', value: '5' }
+    ] as const)('should not turn the filter value into text for $name', (item) => {
+      const { data, relation, value } = item
+      const query = createQuery(data, { filter: { path: [], relation, value } })
+      assert.deepStrictEqual(query, `filter(get() ${relation} ${value})`)
     })
 
     test('should create and execute a filter with null', () => {
